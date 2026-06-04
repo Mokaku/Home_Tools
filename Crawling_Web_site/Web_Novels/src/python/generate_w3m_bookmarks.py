@@ -32,6 +32,11 @@ def parse_last_update(date_str, site_type):
         elif site_type == "kakuyomu":
             # カクヨム: 2026年04月09日 15:00
             return datetime.datetime.strptime(clean_date_str, "%Y年%m月%d日 %H:%M")
+        elif site_type == "hameln":
+            # ハーメルンは「2026年04月15日 07:00」のような形式
+            # ★ 修正: 「(木)」などの曜日表記を正規表現で削除してからパースする
+            clean_date_str = re.sub(r'\(.\)', '', clean_date_str).strip()
+            return datetime.datetime.strptime(clean_date_str, "%Y年%m月%d日 %H:%M")
     except ValueError:
         return None
         
@@ -47,7 +52,7 @@ def get_novels_from_db():
     cursor = conn.cursor()
     
     # site_typeごとに辞書にまとめる
-    novels_by_site = {"narou": [], "kakuyomu": []}
+    novels_by_site = {"narou": [], "kakuyomu": [], "hameln": []}
     
     try:
         # flagが1（取得対象）のものを取得
@@ -119,7 +124,18 @@ def generate_bookmark_html():
                 f.write(f'<li><a href="{file_url}">{prefix}{novel["title"]}</a>\n')
             f.write("\n")
             f.write("</ul>\n")
-            
+
+        # --- ハーメルンセクション ---
+        if novels_by_site.get("hameln"):
+            f.write("<h2>ハーメルン読み物</h2>\n")
+            f.write("<ul>\n")
+            for novel in novels_by_site["hameln"]:
+                prefix = "[更新] " if novel["is_new"] else ""
+                file_url = f"file://{BASE_HTML_DIR}/hameln/hameln_{novel['id']}.html"
+                f.write(f'<li><a href="{file_url}">{prefix}{novel["title"]}</a>\n')
+            f.write("\n")
+            f.write("</ul>\n")
+
         # フッター
         f.write("</body>\n</html>\n")
         

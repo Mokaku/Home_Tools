@@ -13,7 +13,8 @@ DB_FILE_PATH = os.path.join(LIST_DIR, "all_novels_database_01.db")
 # CSVモード時に読み込むリストの定義
 CSV_TARGETS = {
     "narou": os.path.join(LIST_DIR, "sample_narou_db_01.csv"),
-    "kakuyomu": os.path.join(LIST_DIR, "sample_kakuyomu_db_01.csv")
+    "kakuyomu": os.path.join(LIST_DIR, "sample_kakuyomu_db_01.csv"),
+    "hameln": os.path.join(LIST_DIR, "hameln_all_novel_id.list")
 }
 
 ## CSV_TARGETS = {
@@ -24,7 +25,8 @@ CSV_TARGETS = {
 # 呼び出すスクリプトの定義
 SCRIPTS = {
     "narou": "get_narou_TableOfContents.py",
-    "kakuyomu": "get_kakuyomu_TableOfContents.py"
+    "kakuyomu": "get_kakuyomu_TableOfContents.py",
+    "hameln": "get_hameln_TableOfContents.py"
 }
 # ==========================================
 
