@@ -228,7 +228,7 @@ def get_chapter_title(f, rec01_data, target_work_id, base_url):
 # データベース / CSV 管理用関数群
 # ==========================================
 
-def manage_with_sqlite(db_path, target_novel_id, site_type, title, latest_date, is_deleted=False):
+def manage_with_sqlite(db_path, target_novel_id, site_type, title, latest_date, author_name="", series_name="", is_deleted=False):
     """
     SQLiteを用いて更新日時を管理し、更新の有無を返す関数
     """
@@ -240,40 +240,45 @@ def manage_with_sqlite(db_path, target_novel_id, site_type, title, latest_date, 
     cursor = conn.cursor()
 
     # テーブル作成（初回のみ実行される）
+
+
     cursor.execute('''
         CREATE TABLE IF NOT EXISTS novels (
             novel_id TEXT PRIMARY KEY,
             site_type TEXT,
             flag INTEGER,
             title TEXT,
-            last_update TEXT
+            last_update TEXT,
+            author_name TEXT,
+            series_name TEXT
         )
     ''')
 
     if is_deleted:
-        # コンテンツ削除時の処理: flag を 0 にして更新なしとする
         print(f"!!! [SQLITE] コンテンツ不在を検知。ID: {target_novel_id} の取得フラグを 0 (停止) に更新します。")
         cursor.execute('UPDATE novels SET flag = 0 WHERE novel_id = ?', (target_novel_id,))
         is_updated = False
-
     else:
-        # 現在登録されているデータを検索
         cursor.execute('SELECT last_update, flag FROM novels WHERE novel_id = ?', (target_novel_id,))
         row = cursor.fetchone()
         if row:
             db_last_update = row[0]
             if latest_date and db_last_update == latest_date:
                 is_updated = False
+                # ★追加: 更新がなくても、今回追加したカラム(作者・シリーズ)の空欄を自動で埋める
+                cursor.execute('UPDATE novels SET author_name = ?, series_name = ? WHERE novel_id = ?', 
+                               (author_name, series_name, target_novel_id))
             else:
-                cursor.execute('UPDATE novels SET title = ?, last_update = ?, flag = 1 WHERE novel_id = ?', 
-                               (title, latest_date, target_novel_id))
+                cursor.execute('UPDATE novels SET title = ?, last_update = ?, flag = 1, author_name = ?, series_name = ? WHERE novel_id = ?', 
+                               (title, latest_date, author_name, series_name, target_novel_id))
         else:
-            cursor.execute('INSERT INTO novels (novel_id, site_type, flag, title, last_update) VALUES (?, ?, ?, ?, ?)',
-                           (target_novel_id, site_type, 1, title, latest_date))
+            cursor.execute('INSERT INTO novels (novel_id, site_type, flag, title, last_update, author_name, series_name) VALUES (?, ?, ?, ?, ?, ?, ?)',
+                       (target_novel_id, site_type, 1, title, latest_date, author_name, series_name))
 
     conn.commit()
     conn.close()
     return is_updated
+
 
 def manage_with_csv(list_path, target_novel_id, latest_date, is_deleted=False):
     """
@@ -362,7 +367,7 @@ def main():
     # 2. 設定されたモードに応じて、DBまたはCSVの更新関数を呼び出す
     if MANAGEMENT_MODE == "sqlite":
         print(f"[SQLiteモードで実行中] DB: {DB_FILE_NAME}")
-        is_updated = manage_with_sqlite(DB_FILE_PATH, work_id, SITE_TYPE, novel_title, latest_date)
+        is_updated = manage_with_sqlite(DB_FILE_PATH, work_id, SITE_TYPE, novel_title, latest_date, novel_auther, "N/A")
     elif MANAGEMENT_MODE == "csv":
         print(f"[CSVモードで実行中] List: {CSV_FILE_NAME}")
         is_updated = manage_with_csv(CSV_FILE_PATH, work_id, latest_date)

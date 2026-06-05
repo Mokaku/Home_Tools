@@ -7,140 +7,151 @@ import re
 # === 設定 ===
 # ==========================================
 DB_FILE_PATH = "../../novel_database/all_novels_database_01.db"
-BOOKMARK_OUTPUT_PATH = "../../novel_database/bookmark.html"  # 出力先
+BOOKMARK_OUTPUT_PATH = "../../novel_database/bookmark.html"
+NEW_MARK_DAYS = 3
 
-# HTMLが保存されているベースディレクトリの絶対パスを取得
-# 例: /Users/mmiotproject/Documents/Private/Novels/html
-BASE_HTML_DIR = os.path.abspath("../../html")
-
-# 何日以内を「更新」とみなすかの設定
-NEW_MARK_DAYS = 7
-# ==========================================
+# HTMLファイルのベースディレクトリ
+HOME_DIR = os.environ.get('HOME', '')
+BASE_HTML_DIR = f"{HOME_DIR}/Documents/Private/Novels/html"
 
 def parse_last_update(date_str, site_type):
-    """サイトごとの日付文字列をdatetimeオブジェクトに変換する"""
+    """各サイトの更新日時文字列から、正確に日時データだけを抽出して変換する"""
     if not date_str:
         return None
-        
-    # なろう特有の「（改）」などのゴミを削除
-    clean_date_str = re.sub(r'（改）$', '', date_str).strip()
-    
+    clean_date_str = date_str.strip()
     try:
         if site_type == "narou":
-            # なろう: 2026/04/15 07:00
-            return datetime.datetime.strptime(clean_date_str, "%Y/%m/%d %H:%M")
+            # なろう特有の「（改）」などを無視し、日時部分のみを正確に抽出
+            match = re.search(r'\d{4}/\d{2}/\d{2} \d{2}:\d{2}', clean_date_str)
+            if match:
+                return datetime.datetime.strptime(match.group(), "%Y/%m/%d %H:%M")
         elif site_type == "kakuyomu":
-            # カクヨム: 2026年04月09日 15:00
-            return datetime.datetime.strptime(clean_date_str, "%Y年%m月%d日 %H:%M")
+            match = re.search(r'\d{4}年\d{2}月\d{2}日 \d{2}:\d{2}', clean_date_str)
+            if match:
+                return datetime.datetime.strptime(match.group(), "%Y年%m月%d日 %H:%M")
         elif site_type == "hameln":
-            # ハーメルンは「2026年04月15日 07:00」のような形式
-            # ★ 修正: 「(木)」などの曜日表記を正規表現で削除してからパースする
-            clean_date_str = re.sub(r'\(.\)', '', clean_date_str).strip()
-            return datetime.datetime.strptime(clean_date_str, "%Y年%m月%d日 %H:%M")
+            clean_date_str = re.sub(r'\(.*?\)', '', clean_date_str).strip()
+            clean_date_str = clean_date_str.replace('(改)', '').replace('（改）', '').strip()
+            match = re.search(r'\d{4}年\d{2}月\d{2}日 \d{2}:\d{2}', clean_date_str)
+            if match:
+                return datetime.datetime.strptime(match.group(), "%Y年%m月%d日 %H:%M")
     except ValueError:
         return None
-        
     return None
 
-def get_novels_from_db():
-    """DBから小説データを取得し、サイト別に分類して返す"""
+def main():
+    print("w3m用階層型ブックマークを生成しています...")
+
     if not os.path.exists(DB_FILE_PATH):
-        print(f"エラー: データベースが見つかりません: {DB_FILE_PATH}")
-        return {}
-        
+        print(f"エラー: DBが見つかりません ({DB_FILE_PATH})")
+        return
+
     conn = sqlite3.connect(DB_FILE_PATH)
     cursor = conn.cursor()
-    
-    # site_typeごとに辞書にまとめる
-    novels_by_site = {"narou": [], "kakuyomu": [], "hameln": []}
-    
+
+    # 構造: novels_by_site[site][author][series] = [novel1, novel2, ...]
+    novels_by_site = {"narou": {}, "kakuyomu": {}, "hameln": {}}
+
     try:
-        # flagが1（取得対象）のものを取得
-        cursor.execute('SELECT novel_id, site_type, title, last_update FROM novels WHERE flag = 1')
+        cursor.execute('SELECT novel_id, site_type, title, last_update, author_name, series_name FROM novels WHERE flag = 1')
         rows = cursor.fetchall()
-        
+
         now = datetime.datetime.now()
-        
+
         for row in rows:
-            novel_id, site_type, title, last_update = row
-            
-            # 日付パースと更新判定
+            novel_id, site_type, title, last_update, author_name, series_name = row
+
+            author_name = author_name if author_name else "不明な作者"
+            series_name = series_name if series_name else "N/A"
+
             dt = parse_last_update(last_update, site_type)
             is_new = False
-            if dt:
-                # 差分が設定日数以内の場合 True
-                if (now - dt).days <= NEW_MARK_DAYS:
-                    is_new = True
-            
+            if dt and (now - dt).days <= NEW_MARK_DAYS:
+                is_new = True
+
             if site_type in novels_by_site:
-                novels_by_site[site_type].append({
+                if author_name not in novels_by_site[site_type]:
+                    novels_by_site[site_type][author_name] = {}
+                if series_name not in novels_by_site[site_type][author_name]:
+                    novels_by_site[site_type][author_name][series_name] = []
+
+                novels_by_site[site_type][author_name][series_name].append({
                     "id": novel_id,
                     "title": title,
                     "is_new": is_new
                 })
-                
-    except sqlite3.OperationalError:
-        print("エラー: テーブルの読み込みに失敗しました。")
+
+    except sqlite3.OperationalError as e:
+        print(f"DBエラー: {e}")
+        return
     finally:
         conn.close()
-        
-    return novels_by_site
 
-def generate_bookmark_html():
-    novels_by_site = get_novels_from_db()
-    if not novels_by_site:
-        return
-        
-    print("w3m用ブックマークを生成しています...")
-    
+    # ==========================================
+    # HTML書き出し処理
+    # ==========================================
     os.makedirs(os.path.dirname(BOOKMARK_OUTPUT_PATH), exist_ok=True)
-    
     with open(BOOKMARK_OUTPUT_PATH, 'w', encoding='utf-8') as f:
-        # ヘッダー
-        f.write("<html><head><title>Bookmarks</title></head>\n")
-        f.write("<body>\n")
-        f.write("<h1>Bookmarks</h1>\n")
-        
-        # --- なろうセクション ---
-        if novels_by_site.get("narou"):
-            f.write("<h2>なろう読み物</h2>\n")
+        f.write("<!DOCTYPE html>\n<html lang=ja>\n<head>\n<title>Web小説 ブックマーク</title>\n</head>\n<body>\n")
+        f.write("<h1>Web小説 更新リスト</h1>\n")
+
+        site_labels = {"narou": "小説家になろう", "kakuyomu": "カクヨム", "hameln": "ハーメルン"}
+
+        for site_key, site_label in site_labels.items():
+            authors_dict = novels_by_site.get(site_key, {})
+            if not authors_dict:
+                continue
+
+            f.write(f"<h2>{site_label}</h2>\n")
             f.write("<ul>\n")
-            for novel in novels_by_site["narou"]:
-                prefix = "[更新] " if novel["is_new"] else ""
-                # なろうのHTMLファイルパス: html/narou/narou_XXXXX.html
-                file_url = f"file://{BASE_HTML_DIR}/narou/narou_{novel['id']}.html"
-                f.write(f'<li><a href="{file_url}">{prefix}{novel["title"]}</a>\n')
-            f.write("\n")
-            f.write("</ul>\n")
-            
-        # --- カクヨムセクション ---
-        if novels_by_site.get("kakuyomu"):
-            f.write("<h2>カクヨム読み物</h2>\n")
-            f.write("<ul>\n")
-            for novel in novels_by_site["kakuyomu"]:
-                prefix = "[更新] " if novel["is_new"] else ""
-                # カクヨムのHTMLファイルパス: html/kakuyomu_XXXXX.html
-                file_url = f"file://{BASE_HTML_DIR}/kakuyomu_{novel['id']}.html"
-                f.write(f'<li><a href="{file_url}">{prefix}{novel["title"]}</a>\n')
-            f.write("\n")
+
+            # 1階層目: 作者名でループ
+            for author, series_dict in sorted(authors_dict.items()):
+                # ★追加機能: 作者配下に「更新あり」が1つでもあれば作者名にもマークをつける
+                author_has_new = any(novel["is_new"] for s_list in series_dict.values() for novel in s_list)
+                a_prefix = "[更新] " if author_has_new else ""
+                
+                f.write(f"  <li><b>{a_prefix}{author}</b>\n")
+                f.write("    <ul>\n")
+
+                # 2階層目: シリーズ名でループ
+                for series, novels_list in sorted(series_dict.items()):
+                    has_series = series and series != "N/A" and series != "シリーズなし"
+                    
+                    # ★追加機能: シリーズ配下に「更新あり」が1つでもあればシリーズ名にもマークをつける
+                    series_has_new = any(novel["is_new"] for novel in novels_list)
+                    s_prefix = "[更新] " if series_has_new else ""
+
+                    if has_series:
+                        f.write(f"      <li><i>【{s_prefix}{series}】</i>\n")
+                        f.write("        <ul>\n")
+                        indent = "          "
+                    else:
+                        indent = "      "
+
+                    # 3階層目: 小説のタイトル（リンク）を出力
+                    for novel in novels_list:
+                        prefix = "[更新] " if novel["is_new"] else ""
+                        
+                        if site_key == "kakuyomu":
+                            file_url = f"file://{BASE_HTML_DIR}/kakuyomu_{novel['id']}.html"
+                        else:
+                            file_url = f"file://{BASE_HTML_DIR}/{site_key}/{site_key}_{novel['id']}.html"
+
+                        f.write(f'{indent}<li><a href="{file_url}">{prefix}{novel["title"]}</a></li>\n')
+
+                    if has_series:
+                        f.write("        </ul>\n")
+                        f.write("      </li>\n")
+
+                f.write("    </ul>\n")
+                f.write("  </li>\n")
+
             f.write("</ul>\n")
 
-        # --- ハーメルンセクション ---
-        if novels_by_site.get("hameln"):
-            f.write("<h2>ハーメルン読み物</h2>\n")
-            f.write("<ul>\n")
-            for novel in novels_by_site["hameln"]:
-                prefix = "[更新] " if novel["is_new"] else ""
-                file_url = f"file://{BASE_HTML_DIR}/hameln/hameln_{novel['id']}.html"
-                f.write(f'<li><a href="{file_url}">{prefix}{novel["title"]}</a>\n')
-            f.write("\n")
-            f.write("</ul>\n")
-
-        # フッター
         f.write("</body>\n</html>\n")
-        
+
     print(f"完了: {BOOKMARK_OUTPUT_PATH} に出力しました。")
 
 if __name__ == "__main__":
-    generate_bookmark_html()
-
+    main()
