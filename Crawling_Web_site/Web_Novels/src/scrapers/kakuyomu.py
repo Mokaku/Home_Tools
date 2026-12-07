@@ -34,19 +34,19 @@ class KakuyomuParser:
     def get_last_update(self):
         last_ep_at = self.__rec.get(self.__work_key, {}).get("lastEpisodePublishedAt")
         if last_ep_at:
-            return datetime.datetime.fromisoformat(last_ep_at).strftime('%Y年%m月%d日 %H:%M')
+            return datetime.datetime.fromisoformat(last_ep_at).strftime("%Y年%m月%d日 %H:%M")
         return ""
 
     def _build_episode_item(self, ep_key: str, ep_num: int) -> dict:
         ep_data = self.__rec[ep_key]
         iso_date = ep_data["publishedAt"]
-        pub_date = datetime.datetime.fromisoformat(iso_date).strftime('%Y年%m月%d日 %H:%M')
+        pub_date = datetime.datetime.fromisoformat(iso_date).strftime("%Y年%m月%d日 %H:%M")
         return {
             "__typename": "Episode",
             "ep_num": ep_num,
             "url": f"{BASE_URL}/works/{self.__work_id}/episodes/{ep_data['id']}",
             "title": ep_data["title"],
-            "publishedAt": pub_date
+            "publishedAt": pub_date,
         }
 
     def build_contents_json(self) -> dict:
@@ -57,7 +57,7 @@ class KakuyomuParser:
             "title": self.get_work_title(),
             "AuthorName": self.get_author_activity_name(),
             "AuthorUrl": f"{USER_PAGE_URL}/{self.get_author_screen_name()}",
-            "LastUpdate": self.get_last_update()
+            "LastUpdate": self.get_last_update(),
         }
 
         ep_num = 1
@@ -70,7 +70,8 @@ class KakuyomuParser:
                 chapter_ref = toc_data.get("chapter")
                 chapter_title = (
                     self.__rec[chapter_ref["__ref"]].get("title", "")
-                    if chapter_ref and chapter_ref.get("__ref") in self.__rec else ""
+                    if chapter_ref and chapter_ref.get("__ref") in self.__rec
+                    else ""
                 )
 
                 ep_list = []
@@ -85,7 +86,7 @@ class KakuyomuParser:
                         "__typename": "Chapter",
                         "chp_num": chp_num if chapter_title else "",
                         "ChapterName": chapter_title,
-                        "Episode": ep_list
+                        "Episode": ep_list,
                     }
                     chp_num += 1
         else:
@@ -97,7 +98,7 @@ class KakuyomuParser:
                 "__typename": "Chapter",
                 "chp_num": "",
                 "ChapterName": "",
-                "Episode": ep_list
+                "Episode": ep_list,
             }
 
         return contents_json
@@ -133,30 +134,38 @@ def main():
     parser = argparse.ArgumentParser(description="カクヨム!の目次を取得・更新します")
     parser.add_argument("novel_id", type=str, help="取得する小説のID")
     parser.add_argument("--mode", type=str, choices=["sqlite", "csv"], default=config.default_mode)
-    parser.add_argument("--force", action="store_true", help="更新がなくてもHTML/JSONを強制出力する")
+    parser.add_argument(
+        "--force", action="store_true", help="更新がなくてもHTML/JSONを強制出力する"
+    )
     args = parser.parse_args()
 
     headers = {"User-Agent": config.user_agents[SITE_TYPE]}
     list_dict = fetch_contents_json(args.novel_id, headers)
 
     if list_dict is None:
-        print(f"\n警告: カクヨムID {args.novel_id} のデータが取得できません。フラグを停止に更新します。")
+        print(
+            f"\n警告: カクヨムID {args.novel_id} のデータが取得できません。フラグを停止に更新します。"
+        )
         sync_novel_status(args.mode, args.novel_id, SITE_TYPE, is_deleted=True)
         sys.exit(0)
 
     is_updated = sync_novel_status(
-        args.mode, args.novel_id, SITE_TYPE,
+        args.mode,
+        args.novel_id,
+        SITE_TYPE,
         title=list_dict["title"],
         latest_date=list_dict["LastUpdate"],
         author_name=list_dict["AuthorName"],
-        series_name="N/A"
+        series_name="N/A",
     )
 
     if is_updated or args.force:
         print(f"【出力実行】HTMLとJSONを出力します (最終更新: {list_dict['LastUpdate']})。")
         save_outputs(SITE_TYPE, args.novel_id, list_dict, f"{BASE_URL}/works/{args.novel_id}")
     else:
-        print(f"【更新なし】コンテンツに変更はありませんでした (最終更新: {list_dict['LastUpdate']})。出力処理をスキップします。")
+        print(
+            f"【更新なし】コンテンツに変更はありませんでした (最終更新: {list_dict['LastUpdate']})。出力処理をスキップします。"
+        )
 
 
 if __name__ == "__main__":

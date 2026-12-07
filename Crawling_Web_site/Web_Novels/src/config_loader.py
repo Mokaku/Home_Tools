@@ -19,14 +19,19 @@ class AppConfig:
         # [paths] (BASE_DIR基準の絶対Pathに解決)
         self.db_path = BASE_DIR / self.parser.get("paths", "db_path", fallback="data/novels.db")
         self.list_dir = BASE_DIR / self.parser.get("paths", "list_dir", fallback="data/lists")
-        self.output_html_dir = BASE_DIR / self.parser.get("paths", "output_html_dir", fallback="output/html")
-        self.output_json_dir = BASE_DIR / self.parser.get("paths", "output_json_dir", fallback="output/json")
-        self.bookmark_path = BASE_DIR / self.parser.get("paths", "bookmark_path", fallback="output/bookmark.html")
+        self.output_html_dir = BASE_DIR / self.parser.get(
+            "paths", "output_html_dir", fallback="output/html"
+        )
+        self.output_json_dir = BASE_DIR / self.parser.get(
+            "paths", "output_json_dir", fallback="output/json"
+        )
+        self.bookmark_path = BASE_DIR / self.parser.get(
+            "paths", "bookmark_path", fallback="output/bookmark.html"
+        )
 
         # [lists]
         self.list_files = {
-            site: self.list_dir / filename
-            for site, filename in self.parser.items("lists")
+            site: self.list_dir / filename for site, filename in self.parser.items("lists")
         }
 
         # [http]
@@ -42,4 +47,3 @@ class AppConfig:
 
 # シングルトン的にインポートして使えるインスタンス
 config = AppConfig()
-

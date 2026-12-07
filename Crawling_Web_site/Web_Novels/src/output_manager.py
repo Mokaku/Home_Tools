@@ -10,13 +10,13 @@ def render_toc_html(list_dict: dict, f_html, fallback_author_url: str):
 
     html_head = f"""<!DOCTYPE html>
 <html lang="ja">
-<head><meta charset="utf-8"><title>{list_dict['title']}(id:{list_dict['id']})</title></head>
+<head><meta charset="utf-8"><title>{list_dict["title"]}(id:{list_dict["id"]})</title></head>
 <body>
 <h1>目次</h1>"""
 
     print(html_head, file=f_html)
     print(f"<h2> {list_dict['title']} (id: {list_dict['id']}) </h2>", file=f_html)
-    print(f"<h2> by <a href=\"{author_link_url}\">{list_dict['AuthorName']}</a>", file=f_html)
+    print(f'<h2> by <a href="{author_link_url}">{list_dict["AuthorName"]}</a>', file=f_html)
     if last_update:
         print(f" ( 最終更新日：{last_update} ) </h2>", file=f_html)
     else:
@@ -30,7 +30,10 @@ def render_toc_html(list_dict: dict, f_html, fallback_author_url: str):
 
             print("<ul>", file=f_html)
             for ep_info in ep_arry["Episode"]:
-                print(f"<li>Episode:{ep_info['ep_num']} <a href=\"{ep_info['url']}\">{ep_info['title']}</a> /{ep_info['publishedAt']}</li>", file=f_html)
+                print(
+                    f'<li>Episode:{ep_info["ep_num"]} <a href="{ep_info["url"]}">{ep_info["title"]}</a> /{ep_info["publishedAt"]}</li>',
+                    file=f_html,
+                )
             print("</ul>", file=f_html)
 
     print("</body>\n</html>", file=f_html)
@@ -45,8 +48,8 @@ def save_outputs(site_type: str, novel_id: str, list_dict: dict, fallback_author
     json_path.parent.mkdir(parents=True, exist_ok=True)
     html_path.parent.mkdir(parents=True, exist_ok=True)
 
-    with open(json_path, "w", encoding="utf-8") as f_json:
+    with json_path.open("w", encoding="utf-8") as f_json:
         json.dump(list_dict, f_json, indent=4, ensure_ascii=False)
 
-    with open(html_path, "w", encoding="utf-8") as f_html:
+    with html_path.open("w", encoding="utf-8") as f_html:
         render_toc_html(list_dict, f_html, fallback_author_url)

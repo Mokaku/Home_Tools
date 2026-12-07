@@ -8,7 +8,7 @@ from src.config_loader import BASE_DIR, config
 SCRAPER_MODULES = {
     "narou": "src.scrapers.narou",
     "kakuyomu": "src.scrapers.kakuyomu",
-    "hameln": "src.scrapers.hameln"
+    "hameln": "src.scrapers.hameln",
 }
 
 
@@ -20,7 +20,7 @@ def get_targets_from_sqlite():
     conn = sqlite3.connect(config.db_path)
     cursor = conn.cursor()
     try:
-        cursor.execute('SELECT novel_id, site_type, title FROM novels WHERE flag = 1')
+        cursor.execute("SELECT novel_id, site_type, title FROM novels WHERE flag = 1")
         return cursor.fetchall()
     except sqlite3.OperationalError:
         print("エラー: テーブルが存在しません。")
@@ -36,12 +36,12 @@ def get_targets_from_csv():
             print(f"警告: リストファイルが見つかりません ({csv_path})")
             continue
 
-        with open(csv_path, 'r', encoding='utf-8') as f:
-            for line in f:
-                line = line.strip()
+        with csv_path.open(encoding="utf-8") as f:
+            for raw_line in f:
+                line = raw_line.strip()
                 if not line:
                     continue
-                parts = line.split(',', 2)
+                parts = line.split(",", 2)
                 if len(parts) >= 3:
                     novel_id, flag, title = parts[0].strip(), parts[1].strip(), parts[2].strip()
                     if flag == "1":
