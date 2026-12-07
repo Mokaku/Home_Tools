@@ -1,25 +1,50 @@
-# OS generated files #
-######################
-.DS_Store
-.DS_Store?
-._*
-.Spotlight-V100
-.Trashes
-ehthumbs.db
-Thumbs.db
-
-# Python Lib Cache #
-######################
+# ==========================================
+# Python / Linter / 仮想環境キャッシュ
+# ==========================================
+__pycache__/
+*.py[cod]
+*$py.class
 .ruff_cache/
-.flake8
+.pytest_cache/
+.mypy_cache/
+.venv/
+venv/
+ENV/
 
+# ==========================================
+# OS / エディタ固有ファイル
+# ==========================================
+.DS_Store
+.AppleDouble
+.LSOverride
+*.swp
+*.swo
+.vscode/
+.idea/
 
-# Code Backup Files #
-######################
-debug_*.*
-*.py_BAK*
+# ==========================================
+# プロジェクト固有（データ・生成物・退避ファイル）
+# ==========================================
+# 再生成可能な出力物（HTML / JSON / ブックマーク）
+output/
 
-# Code Backup Files #
-######################
-/html/*
-!.gitkeep
+# SQLiteデータベース本体（バイナリかつ頻繁に更新されるため除外）
+data/*.db
+data/*.sqlite
+data/*.sqlite3
+
+# 調査用の生データ・サンプル群（サイズが大きくなりがちなため除外）
+data/raw_samples/
+
+# 退避・実験用アーカイブ（Gitの履歴で管理するため不要）
+archive/
+
+# 古いバックアップファイルの誤コミット防止
+*_BAK*
+*_BACK*
+*.bak
+
+# 将来 config.ini に個人設定（パスやCookie等）を書く場合の備え
+# ※運用ルールに合わせて、設定自体をGit管理したい場合は下の行をコメントアウトしてください
+config.ini
+
