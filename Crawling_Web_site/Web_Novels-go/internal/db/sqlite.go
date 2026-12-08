@@ -204,3 +204,20 @@ func (r *Repository) SyncNovelStatus(p SyncParams) (bool, error) {
 
 	return isUpdated, nil
 }
+
+// GetNovelLastUpdate returns the stored last_update and true if the record exists.
+func (r *Repository) GetNovelLastUpdate(novelID string) (string, bool, error) {
+	var storedLastUpdate sql.NullString
+	err := r.conn.QueryRow(
+		"SELECT last_update FROM novels WHERE novel_id = ?",
+		strings.TrimSpace(novelID),
+	).Scan(&storedLastUpdate)
+
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, fmt.Errorf("failed to query last_update: %w", err)
+	}
+	return storedLastUpdate.String, true, nil
+}

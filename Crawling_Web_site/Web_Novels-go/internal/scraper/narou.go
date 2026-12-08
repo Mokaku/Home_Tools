@@ -67,6 +67,19 @@ func parseNarouPageCount(doc *goquery.Document) int {
 	return 1
 }
 
+func extractLatestDateFromNarouDoc(doc *goquery.Document) string {
+	latest := ""
+	doc.Find("div.p-eplist .p-eplist__update").Each(func(_ int, sel *goquery.Selection) {
+		pubAt := strings.TrimSpace(sel.Text())
+		pubAt = strings.ReplaceAll(pubAt, "\n", "")
+		pubAt = strings.Join(strings.Fields(pubAt), " ")
+		if pubAt != "" {
+			latest = pubAt
+		}
+	})
+	return latest
+}
+
 // ScrapeNarou は指定IDの「小説家になろう」作品を取得し、DB同期とHTML/JSON出力を行う
 func ScrapeNarou(cfg *config.AppConfig, repo *db.Repository, client *HTTPClient, novelID string, force bool) error {
 	siteType := "narou"
@@ -89,18 +102,52 @@ func ScrapeNarou(cfg *config.AppConfig, repo *db.Repository, client *HTTPClient,
 		return err
 	}
 
-	doc, err := goquery.NewDocumentFromReader(strings.NewReader(firstHTML))
+	firstDoc, err := goquery.NewDocumentFromReader(strings.NewReader(firstHTML))
 	if err != nil {
 		return fmt.Errorf("[%s] HTMLパースエラー: %w", siteType, err)
 	}
 
-	seriesName, title, author := parseNarouBaseInfo(doc)
+	seriesName, title, author := parseNarouBaseInfo(firstDoc)
 	if title == "" || strings.Contains(title, "エラー") {
 		return fmt.Errorf("[%s] 作品情報の取得に失敗しました (ID: %s)", siteType, novelID)
 	}
 
-	totalPages := parseNarouPageCount(doc)
+	totalPages := parseNarouPageCount(firstDoc)
 	fmt.Printf("[%s] タイトル: %s / 作者: %s / 総ページ数: %d\n", siteType, title, author, totalPages)
+
+	// 取得済みページを保持するマップ（二重取得を防止）
+	pageDocs := map[int]*goquery.Document{
+		1: firstDoc,
+	}
+
+	// 複数ページかつ強制出力でない場合、最終ページだけで更新有無を先行判定する
+	if totalPages > 1 && !force {
+		prevUpdate, exists, dbErr := repo.GetNovelLastUpdate(novelID)
+		if dbErr == nil && exists && prevUpdate != "" {
+			time.Sleep(300 * time.Millisecond)
+			lastPageURL := fmt.Sprintf("%s/%s/?p=%d", narouBaseURL, novelID, totalPages)
+			lastHTML, fetchErr := client.FetchHTML(lastPageURL, ua, nil)
+			if fetchErr == nil {
+				if lastDoc, parseErr := goquery.NewDocumentFromReader(strings.NewReader(lastHTML)); parseErr == nil {
+					pageDocs[totalPages] = lastDoc
+					latestOnLastPage := extractLatestDateFromNarouDoc(lastDoc)
+					if latestOnLastPage != "" && latestOnLastPage == prevUpdate {
+						// DB側のメタ情報だけ最新化して中間ページ取得をスキップ
+						_, _ = repo.SyncNovelStatus(db.SyncParams{
+							NovelID:    novelID,
+							SiteType:   siteType,
+							Title:      title,
+							LastUpdate: latestOnLastPage,
+							AuthorName: author,
+							SeriesName: seriesName,
+						})
+						fmt.Printf("[%s] 更新なし（中間%dページスキップ）: %s (最終更新: %s)\n", siteType, totalPages-2, title, latestOnLastPage)
+						return nil
+					}
+				}
+			}
+		}
+	}
 
 	var chapters []model.Chapter
 	currentChapter := model.Chapter{
@@ -113,11 +160,9 @@ func ScrapeNarou(cfg *config.AppConfig, repo *db.Repository, client *HTTPClient,
 	latestDate := ""
 
 	for page := 1; page <= totalPages; page++ {
-		var pageDoc *goquery.Document
-		if page == 1 {
-			pageDoc = doc
-		} else {
-			time.Sleep(500 * time.Millisecond) // サーバー負荷軽減ウェイト
+		pageDoc, cached := pageDocs[page]
+		if !cached {
+			time.Sleep(400 * time.Millisecond)
 			pageURL := fmt.Sprintf("%s/%s/?p=%d", narouBaseURL, novelID, page)
 			pageHTML, fetchErr := client.FetchHTML(pageURL, ua, nil)
 			if fetchErr != nil {
@@ -137,7 +182,6 @@ func ScrapeNarou(cfg *config.AppConfig, repo *db.Repository, client *HTTPClient,
 		eplist.Find(".p-eplist__chapter-title, .p-eplist__sublist").Each(func(_ int, sel *goquery.Selection) {
 			subtitleLink := sel.Find(".p-eplist__subtitle").First()
 			if subtitleLink.Length() == 0 {
-				// 章見出しの場合：それまでにエピソードが溜まっていれば確定させる
 				if len(currentChapter.Episodes) > 0 || currentChapter.ChapterName != "" {
 					chapters = append(chapters, currentChapter)
 				}
@@ -149,12 +193,10 @@ func ScrapeNarou(cfg *config.AppConfig, repo *db.Repository, client *HTTPClient,
 				}
 				chpSeq++
 			} else {
-				// 各話エピソードの場合
 				href, _ := subtitleLink.Attr("href")
 				epTitle := strings.TrimSpace(subtitleLink.Text())
 				updateNode := sel.Find(".p-eplist__update").First()
 
-				// 改稿表記（<span title="2026/... 改稿">）があってもテキスト全体を取得
 				pubAt := strings.TrimSpace(updateNode.Text())
 				pubAt = strings.ReplaceAll(pubAt, "\n", "")
 				pubAt = strings.Join(strings.Fields(pubAt), " ")
@@ -175,7 +217,6 @@ func ScrapeNarou(cfg *config.AppConfig, repo *db.Repository, client *HTTPClient,
 		})
 	}
 
-	// 最後の章を追加
 	if len(currentChapter.Episodes) > 0 || currentChapter.ChapterName != "" {
 		chapters = append(chapters, currentChapter)
 	}
