@@ -68,7 +68,7 @@ pipenv run python -m src.generate_bookmarks
 
 ```bash
 # 1. IDをDBに仮登録（サイト名: narou / kakuyomu / hameln）
-pipenv run python -m tools.db_tools add narou n2732lu
+pipenv run python -m tools.db_tool add narou n2732lu
 
 # 2. 一括バッチを実行して詳細・目次を取得
 pipenv run python -m src.run_batch
@@ -77,17 +77,17 @@ pipenv run python -m src.run_batch
 
 ---
 
-## 3. データベース・リスト管理（`tools.db_tools`）
+## 3. データベース・リスト管理（`tools.db_tool`）
 
 SQLite DB（`data/novels.db`）の参照・状態変更・CSVとの双方向変換を行います。
 
 | やりたいこと | 実行コマンド |
 | --- | --- |
-| **登録作品の一覧表示** | `pipenv run python -m tools.db_tools list` |
-| **サイト別に絞り込んで一覧表示** | `pipenv run python -m tools.db_tools list --site kakuyomu` |
-| **取得の有効/停止（ON/OFF）切替** | `pipenv run python -m tools.db_tools toggle <novel_id>` |
-| **SQLite → CSV へバックアップ書き出し** | `pipenv run python -m tools.db_tools export` |
-| **CSV → SQLite へ一括インポート** | `pipenv run python -m tools.db_tools import` |
+| **登録作品の一覧表示** | `pipenv run python -m tools.db_tool list` |
+| **サイト別に絞り込んで一覧表示** | `pipenv run python -m tools.db_tool list --site kakuyomu` |
+| **取得の有効/停止（ON/OFF）切替** | `pipenv run python -m tools.db_tool toggle <novel_id>` |
+| **SQLite → CSV へバックアップ書き出し** | `pipenv run python -m tools.db_tool export` |
+| **CSV → SQLite へ一括インポート** | `pipenv run python -m tools.db_tool import` |
 
 ---
 
@@ -141,7 +141,7 @@ Novels/
 │   ├── generate_bookmarks.py # w3mブックマーク生成
 │   └── scrapers/           # サイト別スクレイパー（narou / kakuyomu / hameln）
 ├── tools/
-│   └── db_tools.py         # DB一覧・ON/OFF切替・CSV双方向変換ツール
+│   └── db_tool.py         # DB一覧・ON/OFF切替・CSV双方向変換ツール
 ├── data/
 │   ├── novels.db           # 本番SQLiteデータベース
 │   └── lists/              # CSVモード用・エクスポート用リストファイル
@@ -160,7 +160,7 @@ Novels/
 
 1. **一括更新**: `pipenv run python -m src.run_batch`
 2. **新規追加**: `pipenv run python -m src.scrapers.<サイト名> <novel_id>`
-3. **一覧確認**: `pipenv run python -m tools.db_tools list`
-4. **監視停止/再開**: `pipenv run python -m tools.db_tools toggle <novel_id>`
+3. **一覧確認**: `pipenv run python -m tools.db_tool list`
+4. **監視停止/再開**: `pipenv run python -m tools.db_tool toggle <novel_id>`
 5. **閲覧**: `w3m output/bookmark.html`
 
