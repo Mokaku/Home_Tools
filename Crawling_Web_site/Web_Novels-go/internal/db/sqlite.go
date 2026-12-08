@@ -4,6 +4,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 
 	_ "modernc.org/sqlite"
@@ -27,6 +29,14 @@ type Repository struct {
 
 // Open connects to the SQLite database and initializes the schema if needed.
 func Open(dbPath string) (*Repository, error) {
+	if dir := filepath.Dir(dbPath); dir != "" && dir != "." {
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			return nil, fmt.Errorf("failed to create db directory: %w", err)
+		}
+	}
+
+	slashPath := filepath.ToSlash(dbPath)
+
 	// 並行アクセス時のロック待機タイムアウト(5000ms)を付与
 	dsn := fmt.Sprintf("%s?_pragma=busy_timeout(5000)", dbPath)
 	conn, err := sql.Open("sqlite", dsn)
