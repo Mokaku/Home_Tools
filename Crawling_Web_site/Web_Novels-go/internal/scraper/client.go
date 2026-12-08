@@ -35,12 +35,16 @@ func (c *HTTPClient) FetchHTML(targetURL string, userAgent string, cookies map[s
 	if userAgent != "" {
 		req.Header.Set("User-Agent", userAgent)
 	}
+	req.Header.Set("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8")
+	req.Header.Set("Accept-Language", "ja,en-US;q=0.9,en;q=0.8")
 
-	for name, val := range cookies {
-		req.AddCookie(&http.Cookie{
-			Name:  name,
-			Value: val,
-		})
+	for k, v := range cookies {
+		if v != "" {
+			req.AddCookie(&http.Cookie{
+				Name:  k,
+				Value: v,
+			})
+		}
 	}
 
 	resp, err := c.client.Do(req)
@@ -63,4 +67,3 @@ func (c *HTTPClient) FetchHTML(targetURL string, userAgent string, cookies map[s
 
 	return string(bodyBytes), nil
 }
-
