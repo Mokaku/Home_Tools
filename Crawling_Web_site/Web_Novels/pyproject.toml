@@ -1,0 +1,46 @@
+[tool.ruff]
+# ターゲットのPythonバージョン
+target-version = "py313"
+
+# 1行の最大文字数（現代のPython標準は88〜100文字。長めのHTML文字列やURLも扱いやすい100に設定）
+line-length = 100
+
+# チェック対象外にするディレクトリ
+exclude = [
+    ".git",
+    ".ruff_cache",
+    "archive",
+    "data",
+    "output",
+    "src/scrapers/daysneo.py",
+    "tools/convert_csv_to_sqlite.py",
+]
+
+[tool.ruff.lint]
+# 有効化するルールセット
+select = [
+    "E",   # pycodestyle エラー（基本構文・インデントなど）
+    "W",   # pycodestyle 警告
+    "F",   # Pyflakes（未使用変数・未使用import・未定義変数）
+    "I",   # isort（importの自動並び替え）
+    "UP",  # pyupgrade（Python 3.13向けのモダンな記法への自動変換）
+    "B",   # flake8-bugbear（バグになりやすい危険な書き方の検出）
+    "SIM", # flake8-simplify（冗長なif文などの簡略化提案）
+    "PTH", # flake8-use-pathlib（os.path よりも pathlib.Path の利用を推奨）
+    "PL",  # Pylint（辞書ループの最適化など）
+]
+
+# 個人開発ツールとして過剰になりやすいルールは除外
+ignore = [
+    "E501",    # 長いHTMLテンプレートやURLの許容
+    "PLR0912", # 条件分岐数の上限警告を無効化
+    "PLR0913", # 引数総数の上限警告を無効化
+    "PLR0917", # 位置引数数の上限警告を無効化
+    "PLR2004", # マジックナンバーの警告を無効化
+]
+
+[tool.ruff.format]
+# ruff format 実行時のスタイル設定
+quote-style = "double"
+indent-style = "space"
+

@@ -1,0 +1,24 @@
+# ビルド成果物（バイナリ）
+/novels
+*.exe
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+
+# 実行時データ・生成物（コピーおよびシンボリックリンク対象）
+/data/
+/output/
+/archive/
+
+# 設定ファイル（共有リンクや環境固有設定を除外する場合）
+# ※ config.ini 自体をGit管理したい場合は以下の行をコメントアウトしてください
+/config.ini
+
+# OS / エディタ関連
+.DS_Store
+*.swp
+*.swo
+*~
+

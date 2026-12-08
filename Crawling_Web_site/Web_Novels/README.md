@@ -1,195 +1,166 @@
-# Web Novels Scraper (なろう / カクヨム 一括取得ツール)
+# Novels スクレイピング・目次管理システム 運用マニュアル
 
-小説家になろう（ncode.syosetu.com）および カクヨム（kakuyomu.jp）から小説の目次情報をスクレイピングし、ローカルにHTMLとJSON形式で保存するツール群です。
-SQLiteデータベース、またはCSV形式のリストファイルを用いて、**「更新があった作品のみを差分取得する」**スマートな一括処理（バッチ処理）に対応しています。
+プロジェクトルート（`/Users/mmiotproject/Documents/Private/Novels`）に移動してから、すべてのコマンドを実行します。
 
-## 🌟 特徴
-- **差分更新対応:** SQLite DBまたはCSVの最終更新日時を比較し、無駄な通信とファイル出力をスキップ。
-- **統合バッチ処理:** なろう・カクヨム両方のサイトを1つのコマンドで一括更新。
-- **モード切替:** コマンドライン引数 `--mode sqlite` / `--mode csv` で管理形式を柔軟に変更可能。
-
----
-
-## 🛠 前提条件 (Prerequisites)
-
-このスクリプトをまっさらな環境で実行するためには、以下のツールが必要です。
-
-- **OS:** macOS / Linux / Windows (macOS推奨)
-- **Python:** 3.13 以上
-- **パッケージマネージャ:** Pipenv
-
-### Mac環境での推奨セットアップ（Homebrewを使用）
-まだPython環境がない場合は、`pyenv` と `pipenv` をインストールしてください。
 ```bash
-brew install pyenv pipenv openssl xz
+cd /Users/mmiotproject/Documents/Private/Novels
+
 ```
 
 ---
 
-## 🚀 環境構築手順 (Installation)
+## 1. 日常の定常操作（一括更新〜閲覧）
 
-### 1. リポジトリの取得
-Gitからメインブランチのソースコードをクローンし、対象ディレクトリへ移動します。
-```bash
-git clone [https://github.com/Mokaku/Home_Tools.git](https://github.com/Mokaku/Home_Tools.git)
-cd Home_Tools/Crawling_Web_site/Web_Novels
-```
+### ① 全作品の一括更新＆ブックマーク再生成（cron登録用）
 
-### 2. Pythonのインストールと仮想環境の構築
-本プロジェクトは `Pipenv` を使用して依存パッケージ（BeautifulSoup4, requests 等）を管理しています。スクリプトのあるディレクトリ（`Pipfile` がある場所）に移動してセットアップを行います。
+DBに登録されている有効な作品（`flag = 1`）をすべて巡回し、更新があった作品のHTML・JSONを出力したあと、`output/bookmark.html` を自動再生成します。
 
 ```bash
-# スクリプトとPipfileがあるディレクトリへ移動
-cd src/python
+# 標準実行（SQLiteモード）
+pipenv run python -m src.run_batch
 
-# 依存パッケージのインストール（仮想環境の自動作成）
-pipenv install
+# CSVリストをマスターとして一括実行する場合
+pipenv run python -m src.run_batch --mode csv
+
 ```
 
-> **⚠️ 【重要】MacでPythonのインストールエラー（SSLモジュールエラー）が出る場合**
-> Mac環境で `pipenv install` 時にSSLエラーが出たり、pyenvでのPythonビルドが失敗する場合は、Mac標準のコンパイラとHomebrewのOpenSSLを明示的に指定してPythonをインストールしてください。
-> ```bash
-> # 1. Command Line Toolsの再インストール（必要な場合のみ）
-> sudo rm -rf /Library/Developer/CommandLineTools
-> xcode-select --install
-> 
-> # 2. Apple純正ツールを強制指定してPython 3.13系をインストール
-> AR=/usr/bin/ar RANLIB=/usr/bin/ranlib CC=clang LDFLAGS="-L$(brew --prefix openssl@3)/lib" CPPFLAGS="-I$(brew --prefix openssl@3)/include" pyenv install 3.13.2
-> 
-> # 3. インストールしたバージョンをローカルに適用し、再度Pipenvを実行
-> pyenv local 3.13.2
-> pipenv install
-> ```
+### ② w3m での閲覧
+
+生成されたブックマークファイルを開きます。
+
+```bash
+w3m output/bookmark.html
+
+```
 
 ---
 
-## 📁 ディレクトリ構成
+## 2. 新しい作品の登録〜初回取得フロー
 
-実行前に、以下のディレクトリ構成になっていることを確認してください（スクリプト実行時に自動生成されるものもあります）。
+新しい小説を追跡リストに追加したいときは、「① 登録」→「② 取得」の2ステップで行います。
+
+### パターンA：個別スクレイパーで直接登録＆取得する（おすすめ・最短）
+
+個別スクリプトを実行すると、DBへの新規登録（`flag = 1`）と目次HTML/JSONの初回生成が1回で完了します。
+
+```bash
+# 小説家になろう (例: n2732lu)
+pipenv run python -m src.scrapers.narou n2732lu
+
+# カクヨム (例: 16818093085917789154)
+pipenv run python -m src.scrapers.kakuyomu 16818093085917789154
+
+# ハーメルン (例: 227072)
+pipenv run python -m src.scrapers.hameln 227072
+
+```
+
+※ 登録後にブックマーク一覧へ反映させるには、以下を実行します（次回の `run_batch` 時にも自動反映されます）。
+
+```bash
+pipenv run python -m src.generate_bookmarks
+
+```
+
+### パターンB：DBツールでIDだけ仮登録しておき、次回バッチでまとめて取得する
+
+複数の作品をあとで一括取得したい場合に便利です。
+
+```bash
+# 1. IDをDBに仮登録（サイト名: narou / kakuyomu / hameln）
+pipenv run python -m tools.db_tool add narou n2732lu
+
+# 2. 一括バッチを実行して詳細・目次を取得
+pipenv run python -m src.run_batch
+
+```
+
+---
+
+## 3. データベース・リスト管理（`tools.db_tool`）
+
+SQLite DB（`data/novels.db`）の参照・状態変更・CSVとの双方向変換を行います。
+
+| やりたいこと | 実行コマンド |
+| --- | --- |
+| **登録作品の一覧表示** | `pipenv run python -m tools.db_tool list` |
+| **サイト別に絞り込んで一覧表示** | `pipenv run python -m tools.db_tool list --site kakuyomu` |
+| **取得の有効/停止（ON/OFF）切替** | `pipenv run python -m tools.db_tool toggle <novel_id>` |
+| **SQLite → CSV へバックアップ書き出し** | `pipenv run python -m tools.db_tool export` |
+| **CSV → SQLite へ一括インポート** | `pipenv run python -m tools.db_tool import` |
+
+---
+
+## 4. トラブルシューティング・特殊オプション
+
+* **更新日時が変わっていなくてもHTML/JSONを強制再出力したい**
+個別スクリプトに `--force` オプションをつけて実行します。
+```bash
+pipenv run python -m src.scrapers.kakuyomu 16818093085917789154 --force
+
+```
+
+
+* **ブックマークHTMLだけを手動で再生成したい**
+DBの内容から `output/bookmark.html` だけを即座に作り直します（Webアクセスなし）。
+```bash
+pipenv run python -m src.generate_bookmarks
+
+```
+
+
+* **設定を変更したい（保存先パス、新着マーク日数、R-18設定など）**
+ルート直下の `config.ini` を編集してください（Pythonコードの書き換えは不要です）。
+
+---
+
+## 5. 開発・メンテナンス用コマンド（Git / Ruff）
+
+コードを編集したあとは、コミット前に Ruff でチェックと整形を行います。
+
+```bash
+# 静的解析（Lint）と自動修正
+pipenv run ruff check --fix src/ tools/
+
+# コードフォーマットの統一
+pipenv run ruff format src/ tools/
+
+```
+
+---
+
+## 6. ディレクトリ構成早見表
 
 ```text
-Web_Novels/
-├── html/                  # 生成されたHTML/JSONが出力される場所
-├── novel_database/        # DBおよびCSVリストの保存場所
-│   ├── kakuyomu_all_novel_id.list
-│   ├── narou_all_novel_id.list
-│   └── sampl_database_01.db (自動生成)
-└── src/
-    └── python/            # スクリプト本体
-        ├── Pipfile
-        ├── get_all_work_list.py             # 統合バッチスクリプト
-        ├── get_narou_TableOfContents.py     # なろう個別スクリプト
-        └── get_kakuyomu_TableOfContents.py  # カクヨム個別スクリプト
+Novels/
+├── config.ini              # 全体設定ファイル（パス、UA、モード等）
+├── pyproject.toml          # Ruff（Linter/Formatter）設定
+├── README.md               # 本ドキュメント
+├── src/                    # プログラム本体
+│   ├── run_batch.py        # 一括バッチ実行
+│   ├── generate_bookmarks.py # w3mブックマーク生成
+│   └── scrapers/           # サイト別スクレイパー（narou / kakuyomu / hameln）
+├── tools/
+│   └── db_tool.py         # DB一覧・ON/OFF切替・CSV双方向変換ツール
+├── data/
+│   ├── novels.db           # 本番SQLiteデータベース
+│   └── lists/              # CSVモード用・エクスポート用リストファイル
+└── output/                 # 自動生成物（再生成可能）
+    ├── bookmark.html       # w3m用ブックマーク
+    ├── html/{site}/        # 閲覧用目次HTML
+    └── json/{site}/        # 共通フォーマットの中間JSON
+
 ```
 
 ---
 
-## 使い方 (Usage)
+### クイックリファレンス（よく使う5コマンド）
 
-スクリプトはすべて `src/python/` ディレクトリ内で、`pipenv run` を付けて実行します。
+普段の運用で使うコマンドは実質この5つに集約されています。
 
-### 1. 統合バッチによる一括取得（推奨）
-DB（またはCSV）に登録されている `flag = 1` の全作品を巡回し、更新があったものだけを取得します。
-
-**SQLiteモードで実行（デフォルト）:**
-```bash
-pipenv run python get_all_work_list.py
-```
-**CSVモードで実行:**
-```bash
-pipenv run python get_all_work_list.py --mode csv
-```
-
-### 2. 個別作品の手動取得
-特定の作品だけをピンポイントで取得・更新したい場合は、個別スクリプトにIDを渡して実行します。
-（※初回実行時、自動的にDBまたはCSVに作品情報が登録されます）
-
-**なろうの作品を取得:**
-```bash
-pipenv run python get_narou_TableOfContents.py n2732lu
-```
-**カクヨムの作品を取得:**
-```bash
-pipenv run python get_kakuyomu_TableOfContents.py 16817330667341551839
-```
-
----
-
-## 📝 データベース/リストの仕様
-
-### SQLiteデータベース (`sampl_database_01.db`)
-初回実行時に自動作成される `novels` テーブルで管理されます。
-- `novel_id` (TEXT): nコード、またはカクヨムの19桁ID
-- `site_type` (TEXT): `narou` または `kakuyomu`
-- `flag` (INTEGER): `1`=一括処理の対象 / `0`=対象外
-- `title` (TEXT): 作品名
-- `last_update` (TEXT): 最終更新日時
-
-### CSVリスト (`.list` ファイル)
-カンマ区切りで管理されます。手動で追記する場合は以下のフォーマットに従ってください。
-`[ID], [取得フラグ(1 or 0)], [タイトル]`
-
-*(例: narou_all_novel_id.list)*
-```csv
-n2732lu, 1, リナニア戦記　～悪役貴族と転生従士は平和の国の夢を見るか～
-n6453iq, 0, 春暁記
-```
-
----
-
-## 🗄️ SQLite 基本操作チートシート
-
-運用中、直接データベースの中身を確認したり、手動でフラグを修正したりするための基本的なコマンドリストです。
-
-### 1. データベースへの接続と終了
-ターミナルで以下のコマンドを入力してSQLiteを起動します。
-```bash
-# データベースファイルを開く (※パスは実行場所に合わせる)
-sqlite3 ../../novel_database/sampl_database_01.db
-```
-
-SQLiteのプロンプト (`sqlite>`) に入ったら、以下のコマンドが使えます。
-```sql
-.tables           -- 存在するテーブルの一覧を表示 (novels と出ればOK)
-.schema novels    -- テーブルの構造(カラム名や型)を確認
-.mode column      -- ★おすすめ: 検索結果を縦に揃えて見やすくする
-.headers on       -- ★おすすめ: 検索結果の一番上にカラム名を表示する
-.quit             -- SQLiteを終了して元のターミナルに戻る
-```
-
-### 2. データの確認 (SELECT)
-※SQL文の最後には必ず `;` (セミコロン) をつけてエンターを押します。
-
-**登録されている全データを表示**
-```sql
-SELECT * FROM novels;
-```
-
-**「なろう」の作品だけを絞り込んで表示**
-```sql
-SELECT novel_id, title, last_update FROM novels WHERE site_type = 'narou';
-```
-
-**「バッチ処理の対象 (flag=1)」の作品だけを表示**
-```sql
-SELECT novel_id, site_type, title FROM novels WHERE flag = 1;
-```
-
-### 3. データの更新・変更 (UPDATE)
-作品を一括取得の対象外にしたい場合などに使用します。
-
-**特定の作品を一括取得の「対象外 (flag=0)」に変更する**
-```sql
-UPDATE novels SET flag = 0 WHERE novel_id = 'n2732lu';
-```
-*(※元に戻すときは `SET flag = 1` にして実行します)*
-
-### 4. データの削除 (DELETE)
-不要になった作品をデータベースから完全に消去します。
-*(※削除は取り消せないので実行前にIDをよく確認してください)*
-
-**特定の作品を削除する**
-```sql
-DELETE FROM novels WHERE novel_id = 'n6453iq';
-```
+1. **一括更新**: `pipenv run python -m src.run_batch`
+2. **新規追加**: `pipenv run python -m src.scrapers.<サイト名> <novel_id>`
+3. **一覧確認**: `pipenv run python -m tools.db_tool list`
+4. **監視停止/再開**: `pipenv run python -m tools.db_tool toggle <novel_id>`
+5. **閲覧**: `w3m output/bookmark.html`
 
