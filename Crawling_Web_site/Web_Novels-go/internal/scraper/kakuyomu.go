@@ -148,7 +148,11 @@ func ScrapeKakuyomu(cfg *config.AppConfig, repo *db.Repository, client *HTTPClie
 	}
 
 	// 目次（TableOfContentsChapter と Episode）の構築
-	tocRefs := state.getRefSlice(workKey, "tableOfContents")
+	// 新仕様 (tableOfContentsV2) を優先し、存在しない場合は旧仕様 (tableOfContents) を参照する
+	tocRefs := state.getRefSlice(workKey, "tableOfContentsV2")
+	if len(tocRefs) == 0 {
+		tocRefs = state.getRefSlice(workKey, "tableOfContents")
+	}
 	var chapters []model.Chapter
 	epSeq := 1
 	latestDate := ""
